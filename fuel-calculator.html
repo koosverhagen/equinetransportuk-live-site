@@ -906,18 +906,10 @@
 
       (async function loadGoogleMaps() {
         try {
-          const existingKey = new URLSearchParams(window.location.search).get(
-            "mapsKey",
-          );
-          let apiKey = existingKey;
-
-          if (!apiKey) {
-            const res = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
-            if (!res.ok)
-              throw new Error(`Maps key request failed: ${res.status}`);
-            apiKey = (await res.text()).trim().replace(/^[\'\"]|[\'\"]$/g, "");
-          }
-
+          const res = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
+          if (!res.ok)
+            throw new Error(`Maps key request failed: ${res.status}`);
+          const apiKey = (await res.text()).trim().replace(/^['"]|['"]$/g, "");
           if (!apiKey) throw new Error("Maps API key is empty");
 
           const script = document.createElement("script");
