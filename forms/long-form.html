@@ -2675,26 +2675,78 @@
         }
       }
 
-      function initAddressAutocomplete() {
+      async function initAddressAutocomplete() {
+        const { PlaceAutocompleteElement } =
+          await google.maps.importLibrary("places");
         const addressInput = document.getElementById("address");
         if (!addressInput) return;
 
-        const autocomplete = new google.maps.places.Autocomplete(addressInput, {
+        const widget = new PlaceAutocompleteElement({
+          includedRegionCodes: ["gb"],
           types: ["address"],
-          componentRestrictions: { country: "gb" }, // UK only
+        });
+        widget.id = "address-autocomplete";
+        widget.setAttribute("aria-label", "Address of Hirer / Driver");
+        widget.setAttribute("aria-required", "true");
+        widget.setAttribute("placeholder", addressInput.placeholder);
+        widget.style.display = "block";
+        widget.style.width = "100%";
+        widget.style.minHeight = "52px";
+        widget.style.height = "52px";
+        addressInput.insertAdjacentElement("beforebegin", widget);
+        const label = document.querySelector('label[for="address"]');
+        if (label) label.htmlFor = widget.id;
+        addressInput.type = "hidden";
+        addressInput.required = false;
+
+        widget.addEventListener("input", () => {
+          addressInput.value = "";
+        });
+        widget.addEventListener("gmp-select", (event) => {
+          addressInput.value =
+            event.placePrediction?.text?.toString() || "";
         });
 
-        autocomplete.addListener("place_changed", function () {
-          const place = autocomplete.getPlace();
-          if (!place.geometry) return;
-
-          // Replace input value with formatted address
-          addressInput.value = place.formatted_address || addressInput.value;
-        });
+        const form = addressInput.form;
+        if (form) {
+          form.addEventListener("submit", (event) => {
+            const address =
+              addressInput.value.trim() || String(widget.value || "").trim();
+            if (!address) {
+              event.preventDefault();
+              widget.setAttribute("aria-invalid", "true");
+              widget.focus();
+              alert("Please enter the hirer or driver's address.");
+              return;
+            }
+            addressInput.value = address;
+          });
+        }
       }
 
-      window.addEventListener("load", initAddressAutocomplete);
+      const MAPS_KEY_ENDPOINT =
+        "https://equine-bookings-api.kverhagen.workers.dev/api/maps-key";
+
+      async function loadGoogleMaps() {
+        try {
+          const response = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
+          if (!response.ok)
+            throw new Error(`Maps key request failed: ${response.status}`);
+          const apiKey = (await response.text()).trim().replace(/^['"]|['"]$/g, "");
+          if (!apiKey) throw new Error("Maps API key is empty");
+
+          const script = document.createElement("script");
+          script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&loading=async&callback=initAddressAutocomplete`;
+          script.async = true;
+          script.defer = true;
+          script.onerror = () => console.warn("Google Maps address suggestions are unavailable.");
+          document.head.appendChild(script);
+        } catch (error) {
+          console.warn("Google Maps address suggestions are unavailable.", error);
+        }
+      }
+
+      loadGoogleMaps();
     </script>
-    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA-E07sEDKDzhG1xVF7yZ3MNqENRA5B0r8&libraries=places"></script>
   </body>
 </html>

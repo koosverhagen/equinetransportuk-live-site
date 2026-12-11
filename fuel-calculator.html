@@ -639,7 +639,13 @@
       const BASE_ADDRESS =
         "Equine Transport UK, Upper Broadreed Farm, Stonehurst Lane, Five Ashes, TN20 6LL";
 
-      function initCalculator() {
+      async function initCalculator() {
+        const [{ Map }, { PlaceAutocompleteElement }, { Route }] =
+          await Promise.all([
+            google.maps.importLibrary("maps"),
+            google.maps.importLibrary("places"),
+            google.maps.importLibrary("routes"),
+          ]);
         const lorryTypeSelect = document.getElementById("lorry-type");
         const pickupAddressInput = document.getElementById("pickup-address");
         const destinationAddressInput = document.getElementById(
@@ -664,29 +670,40 @@
         const DEFAULT_DIESEL_PRICE_PER_LITRE = 1.9;
         const litresPerGallon = 4.54609;
 
-        const directionsService = new google.maps.DirectionsService();
-        const directionsRenderer = new google.maps.DirectionsRenderer({
-          suppressMarkers: false,
-        });
-
-        const map = new google.maps.Map(mapElement, {
+        const map = new Map(mapElement, {
           zoom: 9,
           center: { lat: 51.0, lng: 0.25 },
           streetViewControl: false,
           mapTypeControl: false,
           fullscreenControl: true,
         });
-
-        directionsRenderer.setMap(map);
+        let routePolylines = [];
 
         [
-          pickupAddressInput,
-          destinationAddressInput,
-          destinationAddress2Input,
-        ].forEach((input) => {
-          new google.maps.places.Autocomplete(input, {
-            componentRestrictions: { country: "uk" },
-            fields: ["formatted_address", "geometry", "name"],
+          [pickupAddressInput, "Horse pickup address"],
+          [destinationAddressInput, "Destination address"],
+          [destinationAddress2Input, "Optional second destination"],
+        ].forEach(([sourceInput, accessibleLabel]) => {
+          const widget = new PlaceAutocompleteElement({
+            includedRegionCodes: ["gb"],
+            types: ["address"],
+          });
+          widget.id = `${sourceInput.id}-autocomplete`;
+          widget.setAttribute("aria-label", accessibleLabel);
+          widget.setAttribute("placeholder", sourceInput.placeholder);
+          widget.style.display = "block";
+          widget.style.width = "100%";
+          widget.style.minHeight = "52px";
+          widget.style.height = "52px";
+          sourceInput.insertAdjacentElement("afterend", widget);
+          const label = document.querySelector(`label[for="${sourceInput.id}"]`);
+          if (label) label.htmlFor = widget.id;
+          sourceInput.type = "hidden";
+          widget.addEventListener("input", () => {
+            sourceInput.value = "";
+          });
+          widget.addEventListener("gmp-select", (event) => {
+            sourceInput.value = event.placePrediction?.text?.toString() || "";
           });
         });
 
@@ -705,7 +722,12 @@
           resetBtn.disabled = isBusy;
         }
 
-        function formatDuration(totalSeconds) {
+        function durationToSeconds(value) {
+        const match = String(value || "").match(/^(\d+(?:\.\d+)?)s$/);
+        return match ? Number(match[1]) : 0;
+      }
+
+      function formatDuration(totalSeconds) {
           const hours = Math.floor(totalSeconds / 3600);
           const minutes = Math.round((totalSeconds % 3600) / 60);
           if (hours <= 0) return `${minutes} mins`;
@@ -728,7 +750,7 @@
           return labels[index] || `Leg ${index + 1}`;
         }
 
-        calculateBtn.addEventListener("click", () => {
+        calculateBtn.addEventListener("click", async () => {
           hideError();
           resultsDiv.style.display = "none";
           setBusy(true);
@@ -779,56 +801,55 @@
           const request = {
             origin: BASE_ADDRESS,
             destination: BASE_ADDRESS,
-            waypoints,
-            travelMode: google.maps.TravelMode.DRIVING,
-            optimizeWaypoints: false,
-            drivingOptions: {
-              departureTime:
-                effectiveDepartureTime > now ? effectiveDepartureTime : now,
-              trafficModel: "optimistic",
-            },
+            intermediates: waypoints.map(({ location }) => location),
+            travelMode: "DRIVING",
+            routingPreference: "TRAFFIC_AWARE",
+            departureTime:
+              effectiveDepartureTime > now ? effectiveDepartureTime : now,
+            fields: ["path", "legs"],
           };
 
-          const timeoutId = setTimeout(() => {
-            setBusy(false);
-            showError(
-              "Calculation timed out. Please check your connection and try again.",
-            );
-          }, 12000);
-
-          directionsService.route(request, (response, status) => {
+          let timeoutId;
+          try {
+            const timeout = new Promise((_, reject) => {
+              timeoutId = setTimeout(
+                () =>
+                  reject(
+                    new Error(
+                      "Calculation timed out. Please check your connection and try again.",
+                    ),
+                  ),
+                12000,
+              );
+            });
+            const response = await Promise.race([
+              Route.computeRoutes(request),
+              timeout,
+            ]);
             clearTimeout(timeoutId);
 
-            if (status !== "OK") {
-              setBusy(false);
-              let message =
-                "An error occurred. Please check the addresses and try again.";
-              if (status === "ZERO_RESULTS" || status === "NOT_FOUND") {
-                message =
-                  "One or more addresses could not be found. Please check your inputs.";
-              }
-              if (status === "REQUEST_DENIED") {
-                message =
-                  "Google Maps rejected the request. Please check that the Maps API key allows Directions and Places.";
-              }
-              showError(message);
-              return;
+            const route = response.routes?.[0];
+            if (!route) throw new Error("No route was found for these addresses.");
+
+            routePolylines.forEach((polyline) => polyline.setMap(null));
+            routePolylines = route.createPolylines();
+            routePolylines.forEach((polyline) => polyline.setMap(map));
+            if (route.path?.length) {
+              const bounds = new google.maps.LatLngBounds();
+              route.path.forEach((point) => bounds.extend(point));
+              map.fitBounds(bounds, 40);
             }
 
-            directionsRenderer.setDirections(response);
-
-            const legs = response.routes[0].legs || [];
+            const legs = route.legs || [];
             const totalMetres = legs.reduce(
-              (sum, leg) => sum + (leg.distance?.value || 0),
+              (sum, leg) => sum + (leg.distanceMeters || 0),
               0,
             );
             const totalMiles = totalMetres * 0.000621371;
             const totalDurationInSeconds = legs.reduce(
               (sum, leg) =>
                 sum +
-                ((leg.duration_in_traffic && leg.duration_in_traffic.value) ||
-                  leg.duration?.value ||
-                  0),
+                durationToSeconds(leg.duration),
               0,
             );
 
@@ -866,20 +887,23 @@
             legList.innerHTML = legs
               .map((leg, index) => {
                 const miles = (
-                  (leg.distance?.value || 0) * 0.000621371
+                  (leg.distanceMeters || 0) * 0.000621371
                 ).toFixed(2);
-                const duration = formatDuration(
-                  (leg.duration_in_traffic && leg.duration_in_traffic.value) ||
-                    leg.duration?.value ||
-                    0,
-                );
+                const duration = formatDuration(durationToSeconds(leg.duration));
                 return `<li>${getLegLabel(index, hasDestination2)}: <strong>${miles} miles</strong> · ${duration}</li>`;
               })
               .join("");
 
             resultsDiv.style.display = "block";
             setBusy(false);
-          });
+          } catch (error) {
+            clearTimeout(timeoutId);
+            setBusy(false);
+            showError(
+              error.message ||
+                "An error occurred. Please check the addresses and try again.",
+            );
+          }
         });
 
         resetBtn.addEventListener("click", () => {
@@ -896,7 +920,8 @@
           resultsDiv.style.display = "none";
           hideError();
           setBusy(false);
-          directionsRenderer.setDirections({ routes: [] });
+          routePolylines.forEach((polyline) => polyline.setMap(null));
+          routePolylines = [];
           map.setCenter({ lat: 51.0, lng: 0.25 });
           map.setZoom(9);
         });
@@ -906,22 +931,14 @@
 
       (async function loadGoogleMaps() {
         try {
-          const existingKey = new URLSearchParams(window.location.search).get(
-            "mapsKey",
-          );
-          let apiKey = existingKey;
-
-          if (!apiKey) {
-            const res = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
-            if (!res.ok)
-              throw new Error(`Maps key request failed: ${res.status}`);
-            apiKey = (await res.text()).trim().replace(/^[\'\"]|[\'\"]$/g, "");
-          }
-
+          const res = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
+          if (!res.ok)
+            throw new Error(`Maps key request failed: ${res.status}`);
+          const apiKey = (await res.text()).trim().replace(/^['"]|['"]$/g, "");
           if (!apiKey) throw new Error("Maps API key is empty");
 
           const script = document.createElement("script");
-          script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&callback=initCalculator`;
+          script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&loading=async&callback=initCalculator`;
           script.async = true;
           script.defer = true;
           script.onerror = () => {
