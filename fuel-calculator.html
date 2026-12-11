@@ -686,7 +686,7 @@
         ].forEach((input) => {
           new google.maps.places.Autocomplete(input, {
             componentRestrictions: { country: "uk" },
-            fields: ["formatted_address", "geometry", "name"],
+            fields: ["formatted_address", "geometry"],
           });
         });
 
