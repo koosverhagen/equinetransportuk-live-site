@@ -1660,7 +1660,7 @@ function getWeekendHalfDayNotice(dateStr, vehicle) {
     return " No 1/2 day hires are available for 7.5T lorries.";
   }
 
-  return " No 1/2 day hires are available during weekends.";
+  return " Weekend half-day hires are available only from 1 Nov 2026 to 31 Mar 2027.";
 }
 
 function safeRenderAvailability(html) {
@@ -1996,7 +1996,7 @@ async function updateDurationOptions(dateStr) {
     if (duration === 0.5) {
       const hideHalfDay = selectedVehicle
         ? shouldHideHalfDayForDateAndVehicle(dateStr, selectedVehicle)
-        : false;
+        : isWeekendHalfDayBlocked(dateStr);
 
       disabled = !!hideHalfDay;
 
@@ -3453,6 +3453,18 @@ function is35T(vehicle) {
   );
 }
 
+function isWinterHalfDayDate(dateStr) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) &&
+    dateStr >= "2026-11-01" &&
+    dateStr <= "2027-03-31"
+  );
+}
+
+function isWeekendHalfDayBlocked(dateStr) {
+  return isWeekendDate(dateStr) && !isWinterHalfDayDate(dateStr);
+}
+
 function isWeekendDate(dateStr) {
   if (!dateStr) return false;
 
@@ -3470,20 +3482,20 @@ function isWeekendDate(dateStr) {
 
 function shouldHideHalfDayForDateAndVehicle(dateStr, vehicle) {
   // 7.5T: always hide half-day.
-  // 3.5T: half-days are available on weekdays and weekends.
-  return !is35T(vehicle);
+  // 3.5T: weekend half-days are available only during the winter offer.
+  return !is35T(vehicle) || isWeekendHalfDayBlocked(dateStr);
 }
 
 function getHalfDayUnavailableText(dateStr, vehicle) {
   if (!vehicle) {
-    return "1/2 day";
+    return isWeekendHalfDayBlocked(dateStr) ? "Winter Offer Only" : "1/2 day";
   }
 
   if (!is35T(vehicle)) {
     return "No 1/2 Days";
   }
 
-  return "1/2 day";
+  return isWeekendHalfDayBlocked(dateStr) ? "Winter Offer Only" : "1/2 day";
 }
 
 function showHalfDayAsUnavailable(option, dateStr, vehicle) {
@@ -4048,6 +4060,12 @@ async function buildAvailability(
 ====================================================== */
 
 async function getAvailableLorries(pickupDate, durationDays, pickupTime) {
+  // Weekend half-day bookings are part of the 3.5T winter offer only.
+  if (Number(durationDays) === 0.5 && isWeekendHalfDayBlocked(pickupDate)) {
+    LAST_AVAILABLE_VEHICLES = [];
+    return [];
+  }
+
   let vehiclesToCheck =
     LOCKED_VEHICLE && PRESELECTED_VEHICLE
       ? vehicles.filter((v) => v.id === PRESELECTED_VEHICLE)
