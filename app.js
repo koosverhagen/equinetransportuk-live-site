@@ -1996,7 +1996,7 @@ async function updateDurationOptions(dateStr) {
     if (duration === 0.5) {
       const hideHalfDay = selectedVehicle
         ? shouldHideHalfDayForDateAndVehicle(dateStr, selectedVehicle)
-        : isWeekendDate(dateStr);
+        : false;
 
       disabled = !!hideHalfDay;
 
@@ -3469,28 +3469,18 @@ function isWeekendDate(dateStr) {
 }
 
 function shouldHideHalfDayForDateAndVehicle(dateStr, vehicle) {
-  // 7.5T: always hide half-day
-  if (!is35T(vehicle)) return true;
-
-  // 3.5T: hide half-day only on weekends
-  return isWeekendDate(dateStr);
+  // 7.5T: always hide half-day.
+  // 3.5T: half-days are available on weekdays and weekends.
+  return !is35T(vehicle);
 }
 
 function getHalfDayUnavailableText(dateStr, vehicle) {
   if (!vehicle) {
-    if (isWeekendDate(dateStr)) {
-      return "Not During Weekends";
-    }
-
     return "1/2 day";
   }
 
   if (!is35T(vehicle)) {
     return "No 1/2 Days";
-  }
-
-  if (isWeekendDate(dateStr)) {
-    return "Not During Weekends";
   }
 
   return "1/2 day";
@@ -4058,14 +4048,6 @@ async function buildAvailability(
 ====================================================== */
 
 async function getAvailableLorries(pickupDate, durationDays, pickupTime) {
-  // 🔥 HARD FRONTEND BLOCK:
-  // No half-day rentals on weekends.
-  // 7.5T is never half-day anyway; this also blocks 3.5T Saturday/Sunday.
-  if (Number(durationDays) === 0.5 && isWeekendDate(pickupDate)) {
-    LAST_AVAILABLE_VEHICLES = [];
-    return [];
-  }
-
   let vehiclesToCheck =
     LOCKED_VEHICLE && PRESELECTED_VEHICLE
       ? vehicles.filter((v) => v.id === PRESELECTED_VEHICLE)
@@ -5841,8 +5823,8 @@ async function checkBookingFormAvailability() {
   } else {
     if (statusEl) {
       statusEl.textContent =
-        durationDays === 0.5 && isWeekendDate(pickupDate)
-          ? "No 1/2 day hires are available during weekends. Please choose 1 day or longer."
+        durationDays === 0.5 && !is35T(vehicle)
+          ? "No 1/2 day hires are available for 7.5T lorries. Please choose 1 day or longer."
           : `${vehicle.name} is not available for the selected date and duration. Please choose different dates.`;
       statusEl.className = "availability-status error full";
       statusEl.hidden = false;
