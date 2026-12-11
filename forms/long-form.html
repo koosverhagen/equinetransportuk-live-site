@@ -2693,8 +2693,29 @@
         });
       }
 
-      window.addEventListener("load", initAddressAutocomplete);
+      const MAPS_KEY_ENDPOINT =
+        "https://equine-bookings-api.kverhagen.workers.dev/api/maps-key";
+
+      async function loadGoogleMaps() {
+        try {
+          const response = await fetch(MAPS_KEY_ENDPOINT, { cache: "no-store" });
+          if (!response.ok)
+            throw new Error(`Maps key request failed: ${response.status}`);
+          const apiKey = (await response.text()).trim().replace(/^['"]|['"]$/g, "");
+          if (!apiKey) throw new Error("Maps API key is empty");
+
+          const script = document.createElement("script");
+          script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&callback=initAddressAutocomplete`;
+          script.async = true;
+          script.defer = true;
+          script.onerror = () => console.warn("Google Maps address suggestions are unavailable.");
+          document.head.appendChild(script);
+        } catch (error) {
+          console.warn("Google Maps address suggestions are unavailable.", error);
+        }
+      }
+
+      loadGoogleMaps();
     </script>
-    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA-E07sEDKDzhG1xVF7yZ3MNqENRA5B0r8&libraries=places"></script>
   </body>
 </html>
