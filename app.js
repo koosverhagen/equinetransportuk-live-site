@@ -1660,7 +1660,7 @@ function getWeekendHalfDayNotice(dateStr, vehicle) {
     return " No 1/2 day hires are available for 7.5T lorries.";
   }
 
-  return " No 1/2 day hires are available during weekends.";
+  return " Weekend half-day hires are available only from 1 Nov 2026 to 31 Mar 2027.";
 }
 
 function safeRenderAvailability(html) {
@@ -1996,7 +1996,7 @@ async function updateDurationOptions(dateStr) {
     if (duration === 0.5) {
       const hideHalfDay = selectedVehicle
         ? shouldHideHalfDayForDateAndVehicle(dateStr, selectedVehicle)
-        : isWeekendDate(dateStr);
+        : isWeekendHalfDayBlocked(dateStr);
 
       disabled = !!hideHalfDay;
 
@@ -3453,6 +3453,18 @@ function is35T(vehicle) {
   );
 }
 
+function isWinterHalfDayDate(dateStr) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) &&
+    dateStr >= "2026-11-01" &&
+    dateStr <= "2027-03-31"
+  );
+}
+
+function isWeekendHalfDayBlocked(dateStr) {
+  return isWeekendDate(dateStr) && !isWinterHalfDayDate(dateStr);
+}
+
 function isWeekendDate(dateStr) {
   if (!dateStr) return false;
 
@@ -3469,31 +3481,21 @@ function isWeekendDate(dateStr) {
 }
 
 function shouldHideHalfDayForDateAndVehicle(dateStr, vehicle) {
-  // 7.5T: always hide half-day
-  if (!is35T(vehicle)) return true;
-
-  // 3.5T: hide half-day only on weekends
-  return isWeekendDate(dateStr);
+  // 7.5T: always hide half-day.
+  // 3.5T: weekend half-days are available only during the winter offer.
+  return !is35T(vehicle) || isWeekendHalfDayBlocked(dateStr);
 }
 
 function getHalfDayUnavailableText(dateStr, vehicle) {
   if (!vehicle) {
-    if (isWeekendDate(dateStr)) {
-      return "Not During Weekends";
-    }
-
-    return "1/2 day";
+    return isWeekendHalfDayBlocked(dateStr) ? "Winter Offer Only" : "1/2 day";
   }
 
   if (!is35T(vehicle)) {
     return "No 1/2 Days";
   }
 
-  if (isWeekendDate(dateStr)) {
-    return "Not During Weekends";
-  }
-
-  return "1/2 day";
+  return isWeekendHalfDayBlocked(dateStr) ? "Winter Offer Only" : "1/2 day";
 }
 
 function showHalfDayAsUnavailable(option, dateStr, vehicle) {
@@ -4058,10 +4060,8 @@ async function buildAvailability(
 ====================================================== */
 
 async function getAvailableLorries(pickupDate, durationDays, pickupTime) {
-  // 🔥 HARD FRONTEND BLOCK:
-  // No half-day rentals on weekends.
-  // 7.5T is never half-day anyway; this also blocks 3.5T Saturday/Sunday.
-  if (Number(durationDays) === 0.5 && isWeekendDate(pickupDate)) {
+  // Weekend half-day bookings are part of the 3.5T winter offer only.
+  if (Number(durationDays) === 0.5 && isWeekendHalfDayBlocked(pickupDate)) {
     LAST_AVAILABLE_VEHICLES = [];
     return [];
   }
@@ -5841,8 +5841,8 @@ async function checkBookingFormAvailability() {
   } else {
     if (statusEl) {
       statusEl.textContent =
-        durationDays === 0.5 && isWeekendDate(pickupDate)
-          ? "No 1/2 day hires are available during weekends. Please choose 1 day or longer."
+        durationDays === 0.5 && !is35T(vehicle)
+          ? "No 1/2 day hires are available for 7.5T lorries. Please choose 1 day or longer."
           : `${vehicle.name} is not available for the selected date and duration. Please choose different dates.`;
       statusEl.className = "availability-status error full";
       statusEl.hidden = false;
