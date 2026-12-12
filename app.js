@@ -656,7 +656,6 @@ function resetAndScrollToAvailabilityDuration() {
   }, 140);
 }
 
-
 startBookingBtn?.addEventListener("click", (event) => {
   event.preventDefault();
   resetAndScrollToAvailabilityDuration();
@@ -5064,7 +5063,6 @@ function renderFleetList(items) {
   `;
 }
 
-
 function ensureFleetDetailUiPolishStyles() {
   if (document.getElementById("fleet-detail-ui-polish-style")) return;
 
@@ -7602,6 +7600,11 @@ window.fleetImages = window.fleetImages || [
   "7.5 T 4 Horses No Living2.webp",
   "7.5 T 4 Horses No Living3.webp",
   "7.5 T 4 Horses No Living4.webp",
+  "7.5 T 4 Horses No Living5.webp",
+  "7.5 T 4 Horses No Living6.webp",
+  "7.5 T 4 Horses No Living7.webp",
+  "7.5 T 4 Horses No Living8.webp",
+  "7.5 T 4 Horses No Living9.webp",
 ];
 
 // Initial render
