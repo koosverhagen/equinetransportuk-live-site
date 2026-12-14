@@ -722,8 +722,19 @@ removed duplicate, script is loaded at end of body -->
                       </div>
 
                       <div class="form-field">
-                        <label for="customer-dob">Date of birth</label>
-                        <input id="customer-dob" type="date" />
+                        <label for="customer-dob-day">Date of birth</label>
+                        <div class="dob-date-selectors">
+                          <select id="customer-dob-day" aria-label="Birth day">
+                            <option value="">Day</option>
+                          </select>
+                          <select id="customer-dob-month" aria-label="Birth month">
+                            <option value="">Month</option>
+                          </select>
+                          <select id="customer-dob-year" aria-label="Birth year">
+                            <option value="">Year</option>
+                          </select>
+                        </div>
+                        <input id="customer-dob" type="hidden" />
                       </div>
 
                       <div class="form-field form-full">

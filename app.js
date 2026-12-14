@@ -703,6 +703,59 @@ if (customerEmailInput) {
 const customerMobileInput = document.getElementById("customer-mobile");
 const customerAddressInput = document.getElementById("customer-address");
 const customerDobInput = document.getElementById("customer-dob");
+const customerDobDayInput = document.getElementById("customer-dob-day");
+const customerDobMonthInput = document.getElementById("customer-dob-month");
+const customerDobYearInput = document.getElementById("customer-dob-year");
+
+function syncCustomerDobValue() {
+  if (!customerDobInput || !customerDobDayInput || !customerDobMonthInput || !customerDobYearInput) return;
+
+  const day = Number(customerDobDayInput.value);
+  const month = Number(customerDobMonthInput.value);
+  const year = Number(customerDobYearInput.value);
+
+  if (!day || !month || !year) {
+    customerDobInput.value = "";
+    return;
+  }
+
+  const lastDay = new Date(year, month, 0).getDate();
+  if (day > lastDay) {
+    customerDobDayInput.value = String(lastDay).padStart(2, "0");
+  }
+
+  customerDobInput.value =
+    `${year}-${String(month).padStart(2, "0")}-${String(Number(customerDobDayInput.value)).padStart(2, "0")}`;
+}
+
+function initCustomerDobSelectors() {
+  if (!customerDobDayInput || !customerDobMonthInput || !customerDobYearInput) return;
+
+  for (let day = 1; day <= 31; day += 1) {
+    const value = String(day).padStart(2, "0");
+    customerDobDayInput.add(new Option(value, value));
+  }
+
+  for (let month = 1; month <= 12; month += 1) {
+    const value = String(month).padStart(2, "0");
+    const label = new Date(Date.UTC(2020, month - 1, 1)).toLocaleDateString("en-GB", {
+      month: "long",
+      timeZone: "UTC",
+    });
+    customerDobMonthInput.add(new Option(label, value));
+  }
+
+  const currentYear = new Date().getFullYear();
+  for (let year = currentYear; year >= currentYear - 100; year -= 1) {
+    customerDobYearInput.add(new Option(String(year), String(year)));
+  }
+
+  [customerDobDayInput, customerDobMonthInput, customerDobYearInput].forEach((select) => {
+    select.addEventListener("change", syncCustomerDobValue);
+  });
+}
+
+initCustomerDobSelectors();
 
 /* ===============================
    APPLE STYLE DATE PICKER
@@ -6551,6 +6604,9 @@ function resetBookingCustomerFields() {
   if (customerMobileInput) customerMobileInput.value = "";
   if (customerAddressInput) customerAddressInput.value = "";
   if (customerDobInput) customerDobInput.value = "";
+  if (customerDobDayInput) customerDobDayInput.value = "";
+  if (customerDobMonthInput) customerDobMonthInput.value = "";
+  if (customerDobYearInput) customerDobYearInput.value = "";
 
   /* ===============================
      RESET EXTRAS

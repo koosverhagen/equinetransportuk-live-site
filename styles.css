@@ -2767,6 +2767,16 @@ html {
     box-shadow 0.15s ease;
 }
 
+.dob-date-selectors {
+  display: grid;
+  grid-template-columns: 0.9fr 1.5fr 1.1fr;
+  gap: 12px;
+}
+
+#customer-dob {
+  display: none;
+}
+
 /* focus */
 
 .form-field input:focus,
